@@ -154,7 +154,32 @@ function renderRecordList() {
   $('save-state').textContent = state.records.length ? `${ready}/${state.records.length} sẵn sàng` : 'Chưa có dữ liệu';
 }
 
-function selectRecord(id) { state.activeId = id; renderRecordList(); renderPreview(); }
+function selectRecord(id) { state.activeId = id; state.selectedSlot = 0; renderRecordList(); renderPreview(); }
+
+function navigateRecord(direction) {
+  if (!state.records.length) return;
+  const current = Math.max(0, state.records.findIndex(record => record.id === state.activeId));
+  const next = Math.min(state.records.length - 1, Math.max(0, current + direction));
+  if (next !== current) selectRecord(state.records[next].id);
+}
+
+function navigateImage(direction) {
+  const record = activeRecord(); if (!record) return;
+  const count = (LAYOUTS[record.layoutId] || LAYOUTS.single).slots.length;
+  state.selectedSlot = (state.selectedSlot + direction + count) % count;
+  const image = state.mainImages[state.selectedSlot]; if (image) state.canvas.setActiveObject(image);
+  renderAssignedImages();
+}
+
+function updateNavigation() {
+  const index = state.records.findIndex(record => record.id === state.activeId); const total = state.records.length;
+  const previous = index > 0 ? state.records[index - 1] : null; const next = index >= 0 && index < total - 1 ? state.records[index + 1] : null;
+  $('previous-record').disabled = !previous; $('next-record').disabled = !next;
+  $('previous-record-label').textContent = previous ? (previous.code || previous.productName || `Dòng ${previous.excelRow}`) : '—';
+  $('next-record-label').textContent = next ? (next.code || next.productName || `Dòng ${next.excelRow}`) : '—';
+  $('record-position').textContent = total ? `${index + 1} / ${total}` : '0 / 0';
+  $('record-progress-bar').style.width = total ? `${((index + 1) / total) * 100}%` : '0%';
+}
 
 function updateActiveForm() {
   const record = activeRecord(); const keys = ['productName', 'code', 'size', 'material', 'price', 'imageFile'];
@@ -162,7 +187,7 @@ function updateActiveForm() {
   const status = $('active-status'); const validation = validateRecord(record || {}); status.className = `status-pill ${record ? (validation.ready ? 'ready' : 'error') : 'neutral'}`; status.textContent = record ? (validation.ready ? 'Sẵn sàng' : validation.issues.join(', ')) : '—';
   $('active-record-label').textContent = record ? `${record.productName || 'Sản phẩm'}${record.code ? ` · ${record.code}` : ''}` : 'Chưa chọn sản phẩm';
   document.querySelectorAll('.layout-card').forEach(button => button.classList.toggle('active', button.dataset.layout === (record?.layoutId || 'single')));
-  renderAssignedImages();
+  renderAssignedImages(); updateNavigation();
 }
 
 function rematchImages() {
@@ -196,6 +221,8 @@ function renderAssignedImages() {
     slot.addEventListener('drop', event => { event.preventDefault(); slot.classList.remove('dragover'); assignAsset(Number(event.dataTransfer.getData('text/asset-index')), index); });
     wrap.append(slot);
   }
+  $('image-position').textContent = `Ảnh ${Math.min(state.selectedSlot + 1, count)} / ${count}`;
+  $('previous-image').disabled = !record || count < 2; $('next-image').disabled = !record || count < 2;
 }
 
 function assignAsset(assetIndex, slotIndex) {
@@ -306,9 +333,12 @@ function bindEvents() {
   ['productName', 'code', 'size', 'material', 'price', 'imageFile'].forEach(key => $(`field-${key}`).addEventListener('input', event => { const record = activeRecord(); if (!record) return; record[key] = key === 'price' ? formatPrice(event.target.value) : event.target.value; renderRecordList(); renderPreview(); }));
   ['font-family', 'text-color', 'price-color', 'box-color', 'title-size', 'price-size', 'box-opacity', 'box-radius'].forEach(id => $(id).addEventListener('input', applyDesignControls));
   $('fit-image').addEventListener('click', () => setImageFit('contain')); $('cover-image').addEventListener('click', () => setImageFit('cover')); $('save-design').addEventListener('click', saveDesign); $('reset-layout').addEventListener('click', resetLayout);
+  $('previous-record').addEventListener('click', () => navigateRecord(-1)); $('next-record').addEventListener('click', () => navigateRecord(1));
+  $('previous-image').addEventListener('click', () => navigateImage(-1)); $('next-image').addEventListener('click', () => navigateImage(1));
   document.querySelectorAll('.layout-card').forEach(button => button.addEventListener('click', () => applyLayout(button.dataset.layout)));
   const shell = $('canvas-shell'); shell.addEventListener('dragover', event => event.preventDefault()); shell.addEventListener('drop', event => { event.preventDefault(); const index = Number(event.dataTransfer.getData('text/asset-index')); if (!Number.isInteger(index)) return; const record = activeRecord(); if (!record) return; const rect = shell.getBoundingClientRect(); const layout = LAYOUTS[record.layoutId] || LAYOUTS.single; const x = (event.clientX - rect.left) / rect.width; const y = (event.clientY - rect.top) / rect.height; let slot = 0; let best = Infinity; layout.slots.forEach((s, i) => { const distance = Math.hypot(x - (s[0] + s[2] / 2), y - (s[1] + s[3] / 2)); if (distance < best) { best = distance; slot = i; } }); assignAsset(index, slot); });
   $('export-current').addEventListener('click', exportCurrent); $('export-all').addEventListener('click', exportAll); $('download-template').addEventListener('click', downloadTemplate); $('canvas-preset').addEventListener('change', event => changeCanvasSize(event.target.value));
+  document.addEventListener('keydown', event => { if (['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName) || event.ctrlKey || event.metaKey || event.altKey) return; if (event.key === 'ArrowLeft') { event.preventDefault(); navigateRecord(-1); } if (event.key === 'ArrowRight') { event.preventDefault(); navigateRecord(1); } });
 }
 
 initCanvas(); syncDesignControls(); bindEvents(); renderAssetTray(); updateActiveForm(); renderRecordList();
