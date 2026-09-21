@@ -1,77 +1,49 @@
-# 🎨 Tool Chèn Thông Tin Lên Ảnh - Made by Tea
+# MT Price Studio
 
-Công cụ chỉnh sửa ảnh nội thất chuyên nghiệp, thêm thông tin sản phẩm lên ảnh với giao diện đẹp mắt.
+Ứng dụng web chạy cục bộ để ghép dữ liệu Excel với ảnh sản phẩm, chỉnh một mẫu thông tin/giá và xuất toàn bộ ảnh thành ZIP.
 
-## ✨ Tính năng chính
+## Chạy project
 
-### 📸 Quản lý ảnh
-- Upload nhiều ảnh cùng lúc
-- Thêm tối đa 3 ảnh nền
-- Crop ảnh
-- Layers management
+Yêu cầu Node.js 20.19 trở lên.
 
-### 📝 Thông tin sản phẩm
-- Tên sản phẩm
-- Mã sản phẩm
-- Kích thước
-- Chất liệu
-- Giá
+```bash
+npm install
+npm run dev
+```
 
-### 🎨 Chỉnh sửa
-- **Text Styling**: Font chữ, cỡ chữ, màu sắc, căn chỉnh, bóng đổ, viền
-- **Filters**: Brightness, Contrast, Saturation, Blur, Grayscale, Sepia
-- **Shapes**: Hình chữ nhật, tròn, tam giác, ngôi sao
-- **Icons**: Heart, Star, Arrow, Emoji
-- **Transform**: Lật ngang, lật dọc, xoay
-- **Position**: Căn chỉnh, sắp xếp layers
+Build production và kiểm tra:
 
-### 💾 Quản lý dự án
-- Templates: Lưu và tái sử dụng thông tin sản phẩm
-- Save/Load Project: Lưu toàn bộ dự án
-- Export: PNG, JPG, WebP với chất lượng tùy chỉnh
+```bash
+npm test
+npm run build
+npm run preview
+```
 
-### 🌐 Social Media
-- Format cho Instagram, Facebook, Pinterest
-- Share trực tiếp (đang phát triển)
+## Luồng sử dụng
 
-## 🚀 Công nghệ
+1. Bấm **Tải Excel mẫu** hoặc chuẩn bị file `.xlsx`, `.xls`, `.csv`.
+2. Chọn Excel rồi chọn toàn bộ ảnh sản phẩm.
+3. Ứng dụng ghép ảnh theo `Tên file ảnh`; nếu cột này trống sẽ ghép theo `Mã sản phẩm`.
+4. Chọn từng sản phẩm để kiểm tra. Có thể sửa dữ liệu, kéo ảnh và kéo khối thông tin trực tiếp trên canvas.
+5. Chỉnh font, màu, kích thước và nền của mẫu rồi bấm **Xuất ZIP**.
 
-- **Fabric.js** - Canvas manipulation
-- **Bootstrap 5** - UI framework
-- **FilePond** - File upload
-- **Google Fonts** - Typography
+## Cột Excel hỗ trợ
 
-## 📦 Cài đặt
+| Cột | Bắt buộc | Ghi chú |
+| --- | --- | --- |
+| Tên file ảnh | Có điều kiện | Có thể bỏ nếu tên ảnh trùng mã sản phẩm |
+| Mã sản phẩm | Có điều kiện | Dùng làm khóa dự phòng và tên file xuất |
+| Tên sản phẩm | Không | Hiển thị trong khối thông tin |
+| Kích thước | Không | Hiển thị trong khối thông tin |
+| Chất liệu | Không | Hiển thị trong khối thông tin |
+| Giá | Có | Chấp nhận số Excel hoặc chuỗi đã định dạng |
 
-Chỉ cần mở file `index.html` trong trình duyệt. Không cần cài đặt gì thêm!
+## Công nghệ
 
-## 🎯 Cách sử dụng
+- Vite 8 và ES modules
+- Fabric.js 7.4
+- SheetJS CE 0.20.3 từ nguồn phân phối chính thức
+- fflate 0.8 cho ZIP
+- Vitest cho kiểm thử logic ánh xạ dữ liệu
 
-1. **Tải ảnh**: Click menu "Tải ảnh" và chọn ảnh chính
-2. **Nhập thông tin**: Điền thông tin sản phẩm ở sidebar phải
-3. **Chỉnh sửa**: Sử dụng các menu bên trái để thêm effects, shapes, filters
-4. **Xuất ảnh**: Click menu "Xuất" để tải ảnh về
-
-## 📸 Screenshots
-
-(Thêm screenshots ở đây)
-
-## 🔮 Tính năng sắp tới
-
-- AI Remove Background
-- Google Drive Integration
-- PDF Export
-- Keyboard Shortcuts
-- More shapes & stickers
-
-## 📄 License
-
-© 2025 Moc Thịnh Tool. All rights reserved.
-
-## 🤝 Đóng góp
-
-Mọi đóng góp đều được chào đón! Hãy tạo issue hoặc pull request.
-
----
-
-**Made with ❤️ by Tea**
+Dữ liệu và ảnh chỉ được xử lý trong trình duyệt. Thiết kế mẫu được lưu vào `localStorage` của máy.

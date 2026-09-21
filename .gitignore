@@ -1,3 +1,9 @@
+# Dependencies and builds
+node_modules/
+dist/
+.vite/
+coverage/
+
 # OS files
 .DS_Store
 Thumbs.db
@@ -12,10 +18,8 @@ Thumbs.db
 *.log
 npm-debug.log*
 
-# Temporary files
+# Temporary and backup files
 *.tmp
 *.temp
-
-# Backup
 backup*/
 *.backup
