@@ -1,5 +1,8 @@
 export const FIELD_ALIASES = {
   imageFile: ['ten file anh', 'file anh', 'anh', 'image', 'image file', 'image_file', 'filename', 'file name'],
+  imageFile2: ['ten file anh 2', 'file anh 2', 'anh 2', 'image 2', 'image file 2', 'image_2'],
+  imageFile3: ['ten file anh 3', 'file anh 3', 'anh 3', 'image 3', 'image file 3', 'image_3'],
+  imageFile4: ['ten file anh 4', 'file anh 4', 'anh 4', 'image 4', 'image file 4', 'image_4'],
   productName: ['ten san pham', 'san pham', 'product', 'product name', 'product_name', 'ten sp'],
   code: ['ma san pham', 'ma sp', 'code', 'sku', 'product code', 'product_code'],
   size: ['kich thuoc', 'size', 'dimensions', 'dimension'],
@@ -67,13 +70,18 @@ export function rowsFromMatrix(matrix) {
       id: `row-${headerIndex + i + 2}`,
       excelRow: headerIndex + i + 2,
       imageFile: String(get('imageFile') ?? '').trim(),
+      imageFile2: String(get('imageFile2') ?? '').trim(),
+      imageFile3: String(get('imageFile3') ?? '').trim(),
+      imageFile4: String(get('imageFile4') ?? '').trim(),
       productName: String(get('productName') ?? '').trim(),
       code: String(get('code') ?? '').trim(),
       size: String(get('size') ?? '').trim(),
       material: String(get('material') ?? '').trim(),
       price: formatPrice(get('price')),
       image: null,
-      imageTransform: null
+      images: [],
+      imageTransforms: [],
+      layoutId: 'single'
     };
   }).filter(record => ['imageFile', 'productName', 'code', 'size', 'material', 'price'].some(key => record[key]));
   return { records, headerMap, errors };
@@ -88,25 +96,33 @@ export function matchRecordsToImages(records, images) {
     if (!byStem.has(key)) byStem.set(key, []);
     byStem.get(key).push(image);
   });
-  return records.map(record => {
-    const wanted = baseName(record.imageFile);
+  const findImage = (fileName, code = '') => {
+    const wanted = baseName(fileName);
     let image = wanted ? byName.get(wanted) : null;
     if (!image && wanted) {
       const candidates = byStem.get(stem(wanted)) || [];
       if (candidates.length === 1) image = candidates[0];
     }
-    if (!image && record.code) {
-      const key = normalizeText(record.code).replace(/\s+/g, '');
+    if (!image && code) {
+      const key = normalizeText(code).replace(/\s+/g, '');
       const candidates = images.filter(item => normalizeText(stem(item.name)).replace(/\s+/g, '') === key);
       if (candidates.length === 1) image = candidates[0];
     }
-    return { ...record, image: image || null };
+    return image || null;
+  };
+  return records.map(record => {
+    const requested = [record.imageFile, record.imageFile2, record.imageFile3, record.imageFile4];
+    const matched = requested.map((name, index) => findImage(name, index === 0 ? record.code : '')).filter(Boolean);
+    const existing = Array.isArray(record.images) ? record.images.filter(item => images.includes(item)) : [];
+    const recordImages = matched.length ? matched : existing;
+    const primary = recordImages[0] || findImage(record.imageFile, record.code);
+    return { ...record, image: primary || null, images: recordImages.length ? recordImages.slice(0, 4) : (primary ? [primary] : []) };
   });
 }
 
 export function validateRecord(record) {
   const issues = [];
-  if (!record.image) issues.push('Thiếu ảnh');
+  if (!(record.images?.length || record.image)) issues.push('Thiếu ảnh');
   if (!String(record.price || '').trim()) issues.push('Thiếu giá');
   return { ready: issues.length === 0, issues };
 }

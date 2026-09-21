@@ -31,6 +31,12 @@ describe('Image matching and export names', () => {
     expect(records[1].image.name).toBe('A01.jpg');
   });
 
+  it('matches up to four images in spreadsheet order', () => {
+    const gallery = [{ name: 'A-1.jpg' }, { name: 'A-2.jpg' }, { name: 'A-3.jpg' }, { name: 'A-4.jpg' }];
+    const [record] = matchRecordsToImages([{ imageFile: 'A-1.jpg', imageFile2: 'A-2.jpg', imageFile3: 'A-3.jpg', imageFile4: 'A-4.jpg', code: 'A' }], gallery);
+    expect(record.images.map(image => image.name)).toEqual(['A-1.jpg', 'A-2.jpg', 'A-3.jpg', 'A-4.jpg']);
+  });
+
   it('validates missing image and price', () => {
     expect(validateRecord({ image: null, price: '' }).issues).toEqual(['Thiếu ảnh', 'Thiếu giá']);
   });

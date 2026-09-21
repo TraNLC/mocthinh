@@ -7,9 +7,16 @@ const DEFAULT_DESIGN = {
   boxColor: '#ffffff', boxOpacity: 0.92, boxRadius: 24, titleSize: 46, priceSize: 70,
   overlay: { left: 64, top: 706, scaleX: 1, scaleY: 1, angle: 0 }
 };
+const LAYOUTS = {
+  single: { name: 'Một ảnh', slots: [[0, 0, 1, 1]] },
+  duo: { name: 'Hai ảnh dọc', slots: [[0, 0, .58, 1], [.59, 0, .41, 1]] },
+  split: { name: 'Hai ảnh ngang', slots: [[0, 0, 1, .58], [0, .59, 1, .41]] },
+  trio: { name: 'Ba ảnh', slots: [[0, 0, .62, 1], [.63, 0, .37, .495], [.63, .505, .37, .495]] },
+  quad: { name: 'Bốn ảnh', slots: [[0, 0, .495, .495], [.505, 0, .495, .495], [0, .505, .495, .495], [.505, .505, .495, .495]] }
+};
 const state = {
   records: [], imageAssets: [], activeId: null, excelName: '', renderToken: 0,
-  design: loadDesign(), canvas: null, mainImage: null, overlay: null
+  design: loadDesign(), canvas: null, mainImages: [], selectedSlot: 0, overlay: null
 };
 
 function loadDesign() {
@@ -32,24 +39,39 @@ function initCanvas() {
   });
   state.canvas.on('object:modified', ({ target }) => {
     const record = activeRecord();
-    if (target?.data?.role === 'mainImage' && record) record.imageTransform = objectTransform(target);
+    if (target?.data?.role === 'mainImage' && record) {
+      record.imageTransforms ||= [];
+      record.imageTransforms[target.data.slot] = objectTransform(target);
+    }
     if (target?.data?.role === 'overlay') state.design.overlay = { ...state.design.overlay, left: target.left, top: target.top };
     markChanged();
   });
   state.canvas.on('object:moving', ({ target }) => { if (target?.data?.role === 'overlay') syncOverlayChildren(state.canvas, target); });
+  state.canvas.on('selection:created', ({ selected }) => selectCanvasSlot(selected?.[0]));
+  state.canvas.on('selection:updated', ({ selected }) => selectCanvasSlot(selected?.[0]));
   window.addEventListener('resize', fitEditorToShell);
   fitEditorToShell();
+}
+
+function selectCanvasSlot(object) {
+  if (object?.data?.role !== 'mainImage') return;
+  state.selectedSlot = object.data.slot;
+  renderAssignedImages();
 }
 
 function objectTransform(object) {
   return { left: object.left, top: object.top, scaleX: object.scaleX, scaleY: object.scaleY, angle: object.angle || 0 };
 }
 
-function fitTransform(image, mode = 'contain') {
-  const scale = mode === 'cover'
-    ? Math.max(state.design.width / image.width, state.design.height / image.height)
-    : Math.min(state.design.width / image.width, state.design.height / image.height);
-  return { left: (state.design.width - image.width * scale) / 2, top: (state.design.height - image.height * scale) / 2, scaleX: scale, scaleY: scale, angle: 0 };
+function slotRect(layoutId, index) {
+  const slot = (LAYOUTS[layoutId] || LAYOUTS.single).slots[index] || LAYOUTS.single.slots[0];
+  const gap = (LAYOUTS[layoutId]?.slots.length || 1) > 1 ? 8 : 0;
+  return { left: slot[0] * state.design.width + gap, top: slot[1] * state.design.height + gap, width: slot[2] * state.design.width - gap * 2, height: slot[3] * state.design.height - gap * 2 };
+}
+
+function fitTransform(image, mode = 'cover', rect = slotRect('single', 0)) {
+  const scale = mode === 'cover' ? Math.max(rect.width / image.width, rect.height / image.height) : Math.min(rect.width / image.width, rect.height / image.height);
+  return { left: rect.left + (rect.width - image.width * scale) / 2, top: rect.top + (rect.height - image.height * scale) / 2, scaleX: scale, scaleY: scale, angle: 0 };
 }
 
 function fitEditorToShell() {
@@ -87,21 +109,29 @@ function syncOverlayChildren(canvas, box) {
 
 async function buildScene(canvas, record, interactive = false) {
   canvas.clear(); canvas.backgroundColor = '#ffffff';
-  if (!record?.image) { canvas.requestRenderAll(); return {}; }
-  const image = await loadFabricImage(record.image.url);
-  image.set({ ...(record.imageTransform || fitTransform(image, 'contain')), originX: 'left', originY: 'top', selectable: interactive, evented: interactive, data: { role: 'mainImage' }, cornerColor: '#155eef', borderColor: '#155eef', transparentCorners: false, cornerStyle: 'circle' });
+  const assets = record?.images?.length ? record.images : (record?.image ? [record.image] : []);
+  if (!assets.length) { canvas.requestRenderAll(); return {}; }
+  const layout = LAYOUTS[record.layoutId] || LAYOUTS.single;
+  const loadedImages = [];
+  for (let index = 0; index < layout.slots.length; index++) {
+    const asset = assets[index]; if (!asset) continue;
+    const image = await loadFabricImage(asset.url); const rect = slotRect(record.layoutId, index);
+    const clip = new Rect({ ...rect, absolutePositioned: true, fill: '#000', rx: 10, ry: 10 });
+    image.set({ ...(record.imageTransforms?.[index] || fitTransform(image, 'cover', rect)), originX: 'left', originY: 'top', selectable: interactive, evented: interactive, clipPath: clip, data: { role: 'mainImage', slot: index }, cornerColor: '#155eef', borderColor: '#155eef', transparentCorners: false, cornerStyle: 'circle' });
+    loadedImages.push(image); canvas.add(image);
+  }
   const overlayObjects = createOverlayObjects(record, interactive); const overlay = overlayObjects[0];
-  canvas.add(image); canvas.add(...overlayObjects); canvas.requestRenderAll();
-  return { image, overlay };
+  canvas.add(...overlayObjects); canvas.requestRenderAll();
+  return { images: loadedImages, overlay };
 }
 
 async function renderPreview() {
   const token = ++state.renderToken; const record = activeRecord();
-  $('canvas-empty').hidden = Boolean(record?.image); $('export-current').disabled = !validateRecord(record || {}).ready;
-  if (!record?.image) { state.canvas.clear(); state.canvas.backgroundColor = '#ffffff'; state.canvas.requestRenderAll(); updateActiveForm(); return; }
+  $('canvas-empty').hidden = Boolean(record?.images?.length || record?.image); $('export-current').disabled = !validateRecord(record || {}).ready;
+  if (!(record?.images?.length || record?.image)) { state.canvas.clear(); state.canvas.backgroundColor = '#ffffff'; state.canvas.requestRenderAll(); updateActiveForm(); return; }
   try {
     const scene = await buildScene(state.canvas, record, true); if (token !== state.renderToken) return;
-    state.mainImage = scene.image; state.overlay = scene.overlay; state.canvas.setActiveObject(state.overlay); state.canvas.requestRenderAll(); fitEditorToShell();
+    state.mainImages = scene.images; state.overlay = scene.overlay; state.canvas.setActiveObject(state.mainImages[state.selectedSlot] || state.overlay); state.canvas.requestRenderAll(); fitEditorToShell();
   } catch (error) { toast(`Không mở được ảnh: ${error.message}`, 'error'); }
   updateActiveForm();
 }
@@ -116,7 +146,7 @@ function renderRecordList() {
   if (!shown.length) { const empty = document.createElement('div'); empty.className = 'empty-state'; empty.innerHTML = '<strong>Không có sản phẩm</strong><span>Kiểm tra bộ lọc hoặc file Excel</span>'; list.append(empty); }
   shown.forEach(record => {
     const validation = validateRecord(record); const card = document.createElement('button'); card.type = 'button'; card.className = `record-card${record.id === state.activeId ? ' active' : ''}`;
-    const thumb = record.image ? Object.assign(document.createElement('img'), { className: 'record-thumb', src: record.image.url, alt: '' }) : Object.assign(document.createElement('div'), { className: 'record-thumb missing', textContent: '!' });
+    const thumbAsset = record.images?.[0] || record.image; const thumb = thumbAsset ? Object.assign(document.createElement('img'), { className: 'record-thumb', src: thumbAsset.url, alt: '' }) : Object.assign(document.createElement('div'), { className: 'record-thumb missing', textContent: '!' });
     const info = document.createElement('div'); info.className = 'record-info'; const strong = document.createElement('strong'); strong.textContent = record.productName || record.code || `Dòng ${record.excelRow}`; const span = document.createElement('span'); span.textContent = validation.ready ? `${record.code || 'Không mã'} · ${record.price} ₫` : validation.issues.join(' · '); info.append(strong, span);
     const dot = document.createElement('span'); dot.className = `dot${validation.ready ? '' : ' error'}`; card.append(thumb, info, dot); card.addEventListener('click', () => selectRecord(record.id)); list.append(card);
   });
@@ -131,12 +161,54 @@ function updateActiveForm() {
   keys.forEach(key => { $(`field-${key}`).value = record?.[key] || ''; $(`field-${key}`).disabled = !record; });
   const status = $('active-status'); const validation = validateRecord(record || {}); status.className = `status-pill ${record ? (validation.ready ? 'ready' : 'error') : 'neutral'}`; status.textContent = record ? (validation.ready ? 'Sẵn sàng' : validation.issues.join(', ')) : '—';
   $('active-record-label').textContent = record ? `${record.productName || 'Sản phẩm'}${record.code ? ` · ${record.code}` : ''}` : 'Chưa chọn sản phẩm';
+  document.querySelectorAll('.layout-card').forEach(button => button.classList.toggle('active', button.dataset.layout === (record?.layoutId || 'single')));
+  renderAssignedImages();
 }
 
 function rematchImages() {
   state.records = matchRecordsToImages(state.records, state.imageAssets);
   if (!state.activeId && state.records.length) state.activeId = state.records[0].id;
   renderRecordList(); renderPreview();
+}
+
+function renderAssetTray() {
+  const tray = $('asset-tray'); tray.replaceChildren();
+  if (!state.imageAssets.length) { tray.innerHTML = '<span class="asset-empty">Ảnh đã tải lên sẽ hiện ở đây</span>'; return; }
+  state.imageAssets.forEach((asset, index) => {
+    const item = document.createElement('button'); item.type = 'button'; item.className = 'asset-item'; item.draggable = true; item.title = asset.name;
+    const image = document.createElement('img'); image.src = asset.url; image.alt = ''; const label = document.createElement('span'); label.textContent = asset.name; item.append(image, label);
+    item.addEventListener('dragstart', event => event.dataTransfer.setData('text/asset-index', String(index)));
+    item.addEventListener('click', () => assignAsset(index, state.selectedSlot)); tray.append(item);
+  });
+}
+
+function renderAssignedImages() {
+  const wrap = $('assigned-images'); wrap.replaceChildren(); const record = activeRecord();
+  const count = (LAYOUTS[record?.layoutId] || LAYOUTS.single).slots.length;
+  for (let index = 0; index < count; index++) {
+    const asset = record?.images?.[index]; const slot = document.createElement('button'); slot.type = 'button'; slot.className = `assigned-slot${index === state.selectedSlot ? ' active' : ''}`;
+    if (asset) { const image = document.createElement('img'); image.src = asset.url; image.alt = ''; slot.append(image); }
+    else { const plus = document.createElement('b'); plus.textContent = '+'; slot.append(plus); }
+    const badge = document.createElement('span'); badge.textContent = String(index + 1); const caption = document.createElement('small'); caption.textContent = asset?.name || 'Thả ảnh'; slot.append(badge, caption);
+    slot.addEventListener('click', () => { state.selectedSlot = index; const image = state.mainImages[index]; if (image) state.canvas.setActiveObject(image); renderAssignedImages(); });
+    slot.addEventListener('dragover', event => { event.preventDefault(); slot.classList.add('dragover'); });
+    slot.addEventListener('dragleave', () => slot.classList.remove('dragover'));
+    slot.addEventListener('drop', event => { event.preventDefault(); slot.classList.remove('dragover'); assignAsset(Number(event.dataTransfer.getData('text/asset-index')), index); });
+    wrap.append(slot);
+  }
+}
+
+function assignAsset(assetIndex, slotIndex) {
+  const record = activeRecord(); const asset = state.imageAssets[assetIndex]; if (!record || !asset || slotIndex > 3) return;
+  record.images ||= []; record.imageTransforms ||= []; record.images[slotIndex] = asset; record.image = record.images[0] || asset; record.imageTransforms[slotIndex] = null;
+  state.selectedSlot = slotIndex; renderRecordList(); renderPreview(); markChanged();
+}
+
+function applyLayout(layoutId) {
+  const record = activeRecord(); if (!record || !LAYOUTS[layoutId]) return;
+  record.layoutId = layoutId; record.imageTransforms = []; state.selectedSlot = 0;
+  document.querySelectorAll('.layout-card').forEach(button => button.classList.toggle('active', button.dataset.layout === layoutId));
+  renderPreview(); markChanged();
 }
 
 async function importExcel(file) {
@@ -157,12 +229,12 @@ async function importExcel(file) {
 function importImages(files) {
   state.imageAssets.forEach(asset => URL.revokeObjectURL(asset.url));
   state.imageAssets = [...files].map(file => ({ name: file.name, file, url: URL.createObjectURL(file) }));
-  $('image-summary').textContent = `${state.imageAssets.length} ảnh đã chọn`; rematchImages(); toast(`Đã nạp ${state.imageAssets.length} ảnh`, 'success');
+  $('image-summary').textContent = `${state.imageAssets.length} ảnh đã chọn`; renderAssetTray(); rematchImages(); toast(`Đã nạp ${state.imageAssets.length} ảnh`, 'success');
 }
 
 function setImageFit(mode) {
-  const record = activeRecord(); if (!record || !state.mainImage) return;
-  record.imageTransform = fitTransform(state.mainImage, mode); state.mainImage.set(record.imageTransform); state.mainImage.setCoords(); state.canvas.requestRenderAll(); markChanged();
+  const record = activeRecord(); const image = state.mainImages[state.selectedSlot] || state.mainImages[0]; if (!record || !image) return;
+  state.selectedSlot = image.data.slot; const transform = fitTransform(image, mode, slotRect(record.layoutId, state.selectedSlot)); record.imageTransforms ||= []; record.imageTransforms[state.selectedSlot] = transform; image.set(transform); image.setCoords(); state.canvas.requestRenderAll(); markChanged();
 }
 
 function applyDesignControls() {
@@ -178,7 +250,7 @@ function saveDesign() { localStorage.setItem('mt-price-design', JSON.stringify(s
 
 function resetLayout() {
   const dimensions = { width: state.design.width, height: state.design.height }; state.design = { ...structuredClone(DEFAULT_DESIGN), ...dimensions };
-  syncDesignControls(); state.records.forEach(record => { record.imageTransform = null; }); renderPreview(); markChanged();
+  syncDesignControls(); state.records.forEach(record => { record.imageTransforms = []; record.layoutId = 'single'; }); renderPreview(); markChanged();
 }
 
 function syncDesignControls() {
@@ -218,14 +290,14 @@ async function exportAll() {
 
 async function downloadTemplate() {
   const { utils, writeFileXLSX } = await import('xlsx');
-  const sheet = utils.aoa_to_sheet([['Tên file ảnh', 'Mã sản phẩm', 'Tên sản phẩm', 'Kích thước', 'Chất liệu', 'Giá'], ['sofa-a01.jpg', 'A01', 'Sofa Milano', '2800 × 950 mm', 'Da bò Ý', 15700000]]);
-  sheet['!cols'] = [{ wch: 24 }, { wch: 16 }, { wch: 28 }, { wch: 22 }, { wch: 28 }, { wch: 16 }]; const workbook = utils.book_new(); utils.book_append_sheet(workbook, sheet, 'Sản phẩm'); writeFileXLSX(workbook, 'mau-du-lieu-chen-gia.xlsx');
+  const sheet = utils.aoa_to_sheet([['Tên file ảnh', 'Tên file ảnh 2', 'Tên file ảnh 3', 'Tên file ảnh 4', 'Mã sản phẩm', 'Tên sản phẩm', 'Kích thước', 'Chất liệu', 'Giá'], ['sofa-a01.jpg', 'sofa-a01-2.jpg', '', '', 'A01', 'Sofa Milano', '2800 × 950 mm', 'Da bò Ý', 15700000]]);
+  sheet['!cols'] = [{ wch: 24 }, { wch: 24 }, { wch: 24 }, { wch: 24 }, { wch: 16 }, { wch: 28 }, { wch: 22 }, { wch: 28 }, { wch: 16 }]; const workbook = utils.book_new(); utils.book_append_sheet(workbook, sheet, 'Sản phẩm'); writeFileXLSX(workbook, 'mau-du-lieu-chen-gia.xlsx');
 }
 
 function changeCanvasSize(value) {
   const [width, height] = value.split('x').map(Number); const oldW = state.design.width; const oldH = state.design.height;
   state.design.overlay.left *= width / oldW; state.design.overlay.top *= height / oldH; state.design.width = width; state.design.height = height;
-  state.records.forEach(record => { record.imageTransform = null; }); state.canvas.setDimensions({ width, height }); renderPreview(); fitEditorToShell(); markChanged();
+  state.records.forEach(record => { record.imageTransforms = []; }); state.canvas.setDimensions({ width, height }); renderPreview(); fitEditorToShell(); markChanged();
 }
 
 function bindEvents() {
@@ -234,7 +306,9 @@ function bindEvents() {
   ['productName', 'code', 'size', 'material', 'price', 'imageFile'].forEach(key => $(`field-${key}`).addEventListener('input', event => { const record = activeRecord(); if (!record) return; record[key] = key === 'price' ? formatPrice(event.target.value) : event.target.value; renderRecordList(); renderPreview(); }));
   ['font-family', 'text-color', 'price-color', 'box-color', 'title-size', 'price-size', 'box-opacity', 'box-radius'].forEach(id => $(id).addEventListener('input', applyDesignControls));
   $('fit-image').addEventListener('click', () => setImageFit('contain')); $('cover-image').addEventListener('click', () => setImageFit('cover')); $('save-design').addEventListener('click', saveDesign); $('reset-layout').addEventListener('click', resetLayout);
+  document.querySelectorAll('.layout-card').forEach(button => button.addEventListener('click', () => applyLayout(button.dataset.layout)));
+  const shell = $('canvas-shell'); shell.addEventListener('dragover', event => event.preventDefault()); shell.addEventListener('drop', event => { event.preventDefault(); const index = Number(event.dataTransfer.getData('text/asset-index')); if (!Number.isInteger(index)) return; const record = activeRecord(); if (!record) return; const rect = shell.getBoundingClientRect(); const layout = LAYOUTS[record.layoutId] || LAYOUTS.single; const x = (event.clientX - rect.left) / rect.width; const y = (event.clientY - rect.top) / rect.height; let slot = 0; let best = Infinity; layout.slots.forEach((s, i) => { const distance = Math.hypot(x - (s[0] + s[2] / 2), y - (s[1] + s[3] / 2)); if (distance < best) { best = distance; slot = i; } }); assignAsset(index, slot); });
   $('export-current').addEventListener('click', exportCurrent); $('export-all').addEventListener('click', exportAll); $('download-template').addEventListener('click', downloadTemplate); $('canvas-preset').addEventListener('change', event => changeCanvasSize(event.target.value));
 }
 
-initCanvas(); syncDesignControls(); bindEvents(); updateActiveForm(); renderRecordList();
+initCanvas(); syncDesignControls(); bindEvents(); renderAssetTray(); updateActiveForm(); renderRecordList();

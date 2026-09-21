@@ -18,6 +18,7 @@
         <div class="section-heading"><span class="step">1</span><div><h2>Nhập dữ liệu</h2><p>Excel và ảnh sản phẩm</p></div></div>
         <label class="drop-zone" for="excel-input"><input id="excel-input" type="file" accept=".xlsx,.xls,.csv"><span class="drop-icon">XLS</span><strong>Chọn file Excel</strong><small>.xlsx, .xls hoặc .csv</small></label><div class="file-summary" id="excel-summary">Chưa chọn file</div>
         <label class="drop-zone compact" for="image-input"><input id="image-input" type="file" accept="image/*" multiple><span class="drop-icon image">IMG</span><strong>Chọn nhiều ảnh</strong><small>Ghép theo tên file hoặc mã SP</small></label><div class="file-summary" id="image-summary">Chưa chọn ảnh</div>
+        <div class="asset-tray" id="asset-tray"><span class="asset-empty">Ảnh đã tải lên sẽ hiện ở đây</span></div>
       </section>
       <section class="panel-section records-section">
         <div class="section-heading"><span class="step">2</span><div><h2>Kiểm tra dữ liệu</h2><p id="record-counter">0 sản phẩm</p></div></div>
@@ -31,13 +32,25 @@
       <div class="stage-footer"><span id="active-record-label">Chưa chọn sản phẩm</span><span>Kéo, co giãn hoặc xoay đối tượng đang chọn</span></div>
     </section>
     <aside class="right-panel">
+      <section class="panel-section layout-section">
+        <div class="section-heading"><span class="step">3</span><div><h2>Chọn layout ảnh</h2><p>Tối đa 4 ảnh cho mỗi sản phẩm</p></div></div>
+        <div class="layout-grid" aria-label="Mẫu bố cục ảnh">
+          <button class="layout-card active" data-layout="single" title="Một ảnh"><i class="layout-preview one"><b></b></i><span>1 ảnh</span></button>
+          <button class="layout-card" data-layout="duo" title="Hai ảnh dọc"><i class="layout-preview two"><b></b><b></b></i><span>2 dọc</span></button>
+          <button class="layout-card" data-layout="split" title="Hai ảnh ngang"><i class="layout-preview split"><b></b><b></b></i><span>2 ngang</span></button>
+          <button class="layout-card" data-layout="trio" title="Ba ảnh"><i class="layout-preview three"><b></b><b></b><b></b></i><span>3 ảnh</span></button>
+          <button class="layout-card" data-layout="quad" title="Bốn ảnh"><i class="layout-preview four"><b></b><b></b><b></b><b></b></i><span>4 ảnh</span></button>
+        </div>
+        <div class="assigned-heading"><strong>Ảnh trong layout</strong><small>Kéo ảnh từ kho bên trái vào ô</small></div>
+        <div class="assigned-images" id="assigned-images"></div>
+      </section>
       <section class="panel-section">
-        <div class="section-heading"><span class="step">3</span><div><h2>Thiết kế mẫu</h2><p>Áp dụng cho toàn bộ ảnh</p></div></div>
+        <div class="section-heading"><span class="step">4</span><div><h2>Thiết kế mẫu</h2><p>Áp dụng cho toàn bộ ảnh</p></div></div>
         <div class="control-grid"><label>Font chữ<select id="font-family"><option value="Be Vietnam Pro">Be Vietnam Pro</option><option value="Montserrat">Montserrat</option><option value="Arial">Arial</option></select></label><label>Màu chữ<input id="text-color" type="color" value="#18212f"></label><label>Màu giá<input id="price-color" type="color" value="#d92d20"></label><label>Màu nền<input id="box-color" type="color" value="#ffffff"></label><label>Cỡ tên<input id="title-size" type="number" min="18" max="100" value="46"></label><label>Cỡ giá<input id="price-size" type="number" min="24" max="140" value="70"></label><label class="range-control">Độ mờ nền <span id="box-opacity-value">92%</span><input id="box-opacity" type="range" min="0" max="100" value="92"></label><label class="range-control">Bo góc <span id="box-radius-value">24</span><input id="box-radius" type="range" min="0" max="80" value="24"></label></div>
         <div class="button-grid"><button class="btn btn-ghost" id="reset-layout">Đặt lại bố cục</button><button class="btn btn-ghost" id="save-design">Lưu thiết kế</button></div>
       </section>
       <section class="panel-section product-form"><div class="section-title-row"><h2>Dữ liệu ảnh đang chọn</h2><span class="status-pill neutral" id="active-status">—</span></div><label>Tên sản phẩm<input id="field-productName" type="text"></label><label>Mã sản phẩm<input id="field-code" type="text"></label><label>Kích thước<input id="field-size" type="text"></label><label>Chất liệu<textarea id="field-material" rows="3"></textarea></label><label>Giá<input id="field-price" type="text" inputmode="numeric"></label><label>Tên file ảnh<input id="field-imageFile" type="text" placeholder="VD: sofa-a01.jpg"></label><button class="btn btn-secondary full" id="rematch-images">Ghép lại ảnh</button></section>
-      <section class="panel-section help-box"><h2>Quy tắc ghép ảnh</h2><p>Ưu tiên cột <b>Tên file ảnh</b>. Nếu để trống, ứng dụng tìm ảnh có tên trùng <b>Mã sản phẩm</b>.</p><p>Cột hỗ trợ: Tên sản phẩm, Mã sản phẩm, Kích thước, Chất liệu, Giá, Tên file ảnh.</p></section>
+      <section class="panel-section help-box"><h2>Quy tắc ghép ảnh</h2><p>Ưu tiên các cột <b>Tên file ảnh</b> đến <b>Tên file ảnh 4</b>. Có thể kéo ảnh từ kho bên trái vào từng ô layout để thay nhanh.</p><p>Nếu ảnh đầu để trống, ứng dụng tìm ảnh có tên trùng <b>Mã sản phẩm</b>.</p></section>
     </aside>
   </main>
   <div class="toast-region" id="toast-region" aria-live="polite"></div><div class="export-overlay" id="export-overlay" hidden><div class="export-card"><div class="spinner"></div><h2>Đang xuất ảnh</h2><p id="export-progress">Đang chuẩn bị…</p><div class="progress"><span id="export-progress-bar"></span></div></div></div>
